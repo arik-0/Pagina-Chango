@@ -137,6 +137,7 @@
     <p>© 2026 Dr. Carlos Alberto Yelin — Comprometido con la Medicina Integral</p>
   </footer>
 
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script>
     const articles = [
       { title: '¿Los internistas, somos clínicos o especialistas?', file: 'docs/%C2%BFLos%20internistas%2C%20somos%20cl%C3%ADnicos%20o%20especialistas_.pdf' },
@@ -180,16 +181,41 @@
     const nextBtn = document.getElementById('nextBtn');
     const searchBox = document.getElementById('searchBox');
 
-    if (slider) {
-      slider.innerHTML = articles.map(article => `
+    let cards = [];
+
+    function renderArticles(list) {
+      if (!slider) return;
+      slider.innerHTML = list.map(article => `
         <a data-title="${article.title}" href="view.html?file=${encodeURIComponent(article.file)}" class="art-card min-w-[280px] snap-start bg-slate-800 p-6 rounded-2xl hover:bg-slate-700 transition-all border border-slate-700 flex flex-col justify-between group">
           <h3 class="font-semibold text-lg leading-snug">${article.title}</h3>
           <span class="mt-6 text-sm text-blue-400 font-medium">Leer más →</span>
         </a>
       `).join('');
+      cards = Array.from(document.querySelectorAll('.art-card'));
     }
 
-    const cards = Array.from(document.querySelectorAll('.art-card'));
+    renderArticles(articles);
+
+    // Cargar artículos adicionales desde Supabase
+    (async function loadSupabaseArticles() {
+      try {
+        const sb = window.supabase.createClient(
+          'https://huzkkzvmusginbkhpbvv.supabase.co',
+          'sb_publishable_3tmAdeDMWPOPaWz93kJunA_Pi4MHJsG'
+        );
+        const { data, error } = await sb
+          .from('articles')
+          .select('title, file_url')
+          .order('created_at', { ascending: false });
+
+        if (!error && data && data.length > 0) {
+          const dynamicArticles = data.map(item => ({ title: item.title, file: item.file_url }));
+          renderArticles([...dynamicArticles, ...articles]);
+        }
+      } catch (e) {
+        console.warn('No se pudieron cargar artículos de Supabase:', e);
+      }
+    })();
 
     if (prevBtn && nextBtn && slider) {
       const getScrollAmount = () => {

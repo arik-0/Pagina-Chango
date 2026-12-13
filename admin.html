@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Administración de Artículos | Dr. Carlos Alberto Yelin</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+<body class="bg-slate-50 text-slate-800 font-sans min-h-screen flex flex-col">
+
+  <header class="bg-slate-900 text-white py-5 px-6 shadow">
+    <div class="max-w-4xl mx-auto flex justify-between items-center">
+      <div>
+        <h1 class="text-xl font-bold">Panel de Administración</h1>
+        <p class="text-xs text-slate-400">Dr. Carlos Alberto Yelin — Gestión de Artículos</p>
+      </div>
+      <div class="flex items-center gap-4">
+        <a href="index.html" class="text-sm text-slate-300 hover:text-white transition">← Volver al sitio</a>
+        <button id="logoutBtn" class="hidden text-sm bg-red-600 hover:bg-red-700 px-3 py-1.5 rounded-lg transition">Cerrar sesión</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-4xl mx-auto w-full px-6 py-10 flex-1">
+    <!-- Login Section -->
+    <section id="loginSection" class="max-w-md mx-auto bg-white p-8 rounded-2xl shadow-lg border border-slate-200">
+      <h2 class="text-2xl font-bold text-slate-900 mb-2">Iniciar Sesión</h2>
+      <p class="text-sm text-slate-500 mb-6">Ingresá con tu usuario y contraseña para agregar o administrar artículos.</p>
+
+      <form id="loginForm" class="space-y-4">
+        <div>
+          <label for="email" class="block text-sm font-medium text-slate-700 mb-1">Correo electrónico</label>
+          <input type="email" id="email" required placeholder="admin@ejemplo.com"
+            class="w-full px-4 py-2.5 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500" />
+        </div>
+        <div>
+          <label for="password" class="block text-sm font-medium text-slate-700 mb-1">Contraseña</label>
+          <input type="password" id="password" required placeholder="••••••••"
+            class="w-full px-4 py-2.5 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500" />
+        </div>
+        <p id="loginError" class="text-sm text-red-600 hidden"></p>
+        <button type="submit" id="loginSubmitBtn"
+          class="w-full bg-blue-600 hover:bg-blue-700 text-white font-semibold py-2.5 rounded-xl transition">
+          Ingresar
+        </button>
+      </form>
+    </section>
+
+    <!-- Admin Panel Section -->
+    <section id="adminSection" class="hidden space-y-10">
+      <!-- Upload Form -->
+      <div class="bg-white p-8 rounded-2xl shadow-lg border border-slate-200">
+        <h2 class="text-2xl font-bold text-slate-900 mb-2">Agregar Nuevo Artículo</h2>
+        <p class="text-sm text-slate-500 mb-6">Subí un archivo PDF o imagen (JPG/PNG) y asignale un título.</p>
+
+        <form id="uploadForm" class="space-y-4">
+          <div>
+            <label for="articleTitle" class="block text-sm font-medium text-slate-700 mb-1">Título del artículo</label>
+            <input type="text" id="articleTitle" required placeholder="Ej: La medicina y el humanismo"
+              class="w-full px-4 py-2.5 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500" />
+          </div>
+          <div>
+            <label for="articleFile" class="block text-sm font-medium text-slate-700 mb-1">Archivo (PDF o Imagen)</label>
+            <input type="file" id="articleFile" required accept=".pdf,image/*"
+              class="w-full text-sm text-slate-600 file:mr-4 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-sm file:font-semibold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100" />
+          </div>
+          <p id="uploadStatus" class="text-sm hidden"></p>
+          <button type="submit" id="uploadSubmitBtn"
+            class="bg-blue-600 hover:bg-blue-700 text-white font-semibold px-6 py-2.5 rounded-xl transition">
+            Publicar Artículo
+          </button>
+        </form>
+      </div>
+
+      <!-- Published Articles List -->
+      <div class="bg-white p-8 rounded-2xl shadow-lg border border-slate-200">
+        <h2 class="text-xl font-bold text-slate-900 mb-4">Artículos agregados desde el panel</h2>
+        <div id="articlesList" class="divide-y divide-slate-200 text-sm">
+          <p class="text-slate-400 py-4">Cargando...</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const SUPABASE_URL = 'https://huzkkzvmusginbkhpbvv.supabase.co';
+    const SUPABASE_KEY = 'sb_publishable_3tmAdeDMWPOPaWz93kJunA_Pi4MHJsG';
+    const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+    const loginSection = document.getElementById('loginSection');
+    const adminSection = document.getElementById('adminSection');
+    const logoutBtn = document.getElementById('logoutBtn');
+    const loginForm = document.getElementById('loginForm');
+    const loginError = document.getElementById('loginError');
+    const uploadForm = document.getElementById('uploadForm');
+    const uploadStatus = document.getElementById('uploadStatus');
+    const articlesList = document.getElementById('articlesList');
+
+    async function checkSession() {
+      const { data: { session } } = await supabaseClient.auth.getSession();
+      if (session) {
+        loginSection.classList.add('hidden');
+        adminSection.classList.remove('hidden');
+        logoutBtn.classList.remove('hidden');
+        loadArticles();
+      } else {
+        loginSection.classList.remove('hidden');
+        adminSection.classList.add('hidden');
+        logoutBtn.classList.add('hidden');
+      }
+    }
+
+    loginForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      loginError.classList.add('hidden');
+      const email = document.getElementById('email').value.trim();
+      const password = document.getElementById('password').value;
+
+      const { error } = await supabaseClient.auth.signInWithPassword({ email, password });
+      if (error) {
+        loginError.textContent = 'Error al iniciar sesión: ' + error.message;
+        loginError.classList.remove('hidden');
+      } else {
+        checkSession();
+      }
+    });
+
+    logoutBtn.addEventListener('click', async () => {
+      await supabaseClient.auth.signOut();
+      checkSession();
+    });
+
+    uploadForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const title = document.getElementById('articleTitle').value.trim();
+      const fileInput = document.getElementById('articleFile');
+      const file = fileInput.files[0];
+      if (!file) return;
+
+      const btn = document.getElementById('uploadSubmitBtn');
+      btn.disabled = true;
+      btn.textContent = 'Subiendo...';
+      uploadStatus.classList.remove('hidden', 'text-red-600', 'text-green-600');
+      uploadStatus.classList.add('text-slate-500');
+      uploadStatus.textContent = 'Subiendo archivo a Supabase...';
+
+      const safeName = `${Date.now()}-${file.name.replace(/[^a-zA-Z0-9._-]/g, '_')}`;
+      const { error: uploadError } = await supabaseClient.storage
+        .from('articles')
+        .upload(safeName, file);
+
+      if (uploadError) {
+        uploadStatus.textContent = 'Error al subir archivo: ' + uploadError.message;
+        uploadStatus.classList.replace('text-slate-500', 'text-red-600');
+        btn.disabled = false;
+        btn.textContent = 'Publicar Artículo';
+        return;
+      }
+
+      const { data: publicUrlData } = supabaseClient.storage
+        .from('articles')
+        .getPublicUrl(safeName);
+
+      const { error: insertError } = await supabaseClient
+        .from('articles')
+        .insert([{ title, file_url: publicUrlData.publicUrl, storage_path: safeName }]);
+
+      if (insertError) {
+        uploadStatus.textContent = 'Error al guardar en base de datos: ' + insertError.message;
+        uploadStatus.classList.replace('text-slate-500', 'text-red-600');
+      } else {
+        uploadStatus.textContent = '¡Artículo publicado correctamente!';
+        uploadStatus.classList.replace('text-slate-500', 'text-green-600');
+        uploadForm.reset();
+        loadArticles();
+      }
+
+      btn.disabled = false;
+      btn.textContent = 'Publicar Artículo';
+    });
+
+    async function loadArticles() {
+      const { data, error } = await supabaseClient
+        .from('articles')
+        .select('*')
+        .order('created_at', { ascending: false });
+
+      if (error) {
+        articlesList.innerHTML = `<p class="text-red-600 py-4">Error al cargar artículos: ${error.message}</p>`;
+        return;
+      }
+
+      if (!data || data.length === 0) {
+        articlesList.innerHTML = '<p class="text-slate-400 py-4">Todavía no hay artículos agregados desde el panel.</p>';
+        return;
+      }
+
+      articlesList.innerHTML = data.map(art => `
+        <div class="py-3 flex items-center justify-between gap-4">
+          <div>
+            <p class="font-semibold text-slate-800">${art.title}</p>
+            <a href="view.html?file=${encodeURIComponent(art.file_url)}" target="_blank" class="text-xs text-blue-600 hover:underline">Ver archivo</a>
+          </div>
+          <button onclick="deleteArticle('${art.id}', '${art.storage_path || ''}')" class="text-xs text-red-600 hover:text-red-800 font-medium">Eliminar</button>
+        </div>
+      `).join('');
+    }
+
+    async function deleteArticle(id, storagePath) {
+      if (!confirm('¿Seguro que querés eliminar este artículo?')) return;
+      if (storagePath) {
+        await supabaseClient.storage.from('articles').remove([storagePath]);
+      }
+      await supabaseClient.from('articles').delete().eq('id', id);
+      loadArticles();
+    }
+
+    checkSession();
+  </script>
+</body>
+</html>
